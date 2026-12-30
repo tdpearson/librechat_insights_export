@@ -1,0 +1,14 @@
+[project]
+name = "beam-mongo-pg"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "apache-beam>=2.77.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
