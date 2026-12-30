@@ -7,17 +7,55 @@ from pathlib import Path
 
 from librechat_capture import config, schemas
 
-README = Path(__file__).resolve().parent.parent / "README.md"
+ROOT = Path(__file__).resolve().parent.parent
+README = ROOT / "README.md"
+AGENTS = ROOT / "AGENTS.md"
+DOCS_DIR = ROOT / "docs"
 NOW = datetime(2026, 3, 15, tzinfo=timezone.utc)
 
 
+def _doc_files() -> list[Path]:
+    files = [README, AGENTS, *sorted(DOCS_DIR.glob("*.md"))]
+    return [path for path in files if path.is_file()]
+
+
+def _all_docs_text() -> str:
+    return "\n\n".join(path.read_text() for path in _doc_files())
+
+
 def _bash_blocks() -> list[str]:
-    text = README.read_text()
-    return re.findall(r"```bash\n(.*?)```", text, flags=re.DOTALL)
+    blocks: list[str] = []
+    for path in _doc_files():
+        text = path.read_text()
+        blocks.extend(re.findall(r"```bash\n(.*?)```", text, flags=re.DOTALL))
+    return blocks
+
+
+def test_documentation_set_exists_and_relative_links_resolve():
+    assert README.is_file()
+    assert AGENTS.is_file()
+    assert DOCS_DIR.is_dir()
+
+    for path in _doc_files():
+        text = path.read_text()
+        for target in re.findall(r"\[[^\]]+\]\(([^)]+)\)", text):
+            if target.startswith(("http://", "https://", "mailto:", "#")):
+                continue
+            relative = target.split("#", 1)[0]
+            if not relative:
+                continue
+            resolved = (path.parent / relative).resolve()
+            assert resolved.exists(), (
+                f"{path.relative_to(ROOT)} links to missing target {target}"
+            )
+
+    readme_text = README.read_text()
+    for path in sorted(DOCS_DIR.glob("*.md")):
+        assert f"docs/{path.name}" in readme_text, path.name
 
 
 def test_readme_documents_all_cli_flags_and_env_vars():
-    text = README.read_text()
+    text = _all_docs_text()
     parser = config.build_parser()
     for action in parser._actions:
         for option in action.option_strings:
@@ -41,7 +79,7 @@ def test_readme_documents_all_cli_flags_and_env_vars():
 
 
 def test_readme_table_catalog_matches_schemas():
-    text = README.read_text()
+    text = _all_docs_text()
     for table_name, schema in schemas.TABLES.items():
         assert f"`{table_name}`" in text, table_name
         for column in schema.names:
@@ -49,7 +87,7 @@ def test_readme_table_catalog_matches_schemas():
 
 
 def test_readme_manifest_and_privacy_sections_match_implementation():
-    text = README.read_text()
+    text = _all_docs_text()
     for field in ["schema_version", "run_id", "generated_at", "window", "source",
                   "tables", "notes", "hash_algorithm", "row_count", "skipped",
                   "reason", "collections_read", "optional_collections_present"]:
@@ -91,7 +129,7 @@ def test_readme_example_commands_parse_and_are_consistent():
 
 
 def test_readme_testing_integration_command_references_existing_test():
-    text = README.read_text()
+    text = _all_docs_text()
     assert "uv run pytest" in text
     assert "LIBRECHAT_TEST_MONGO_URI" in text
     integration_test = Path(__file__).resolve().parent / "test_integration_mongo.py"
